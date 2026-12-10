@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
 import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import { evalSafeExpr } from "../codePatch";
 import type { GuidedStep } from "../types";
 import { simulateTcpAimd, type TcpPhase } from "./engine";
 import { TCP_PHASE_LINES, TCP_REFERENCE_SOURCE } from "./reference";
@@ -36,16 +37,21 @@ export function TcpLab({ onSolved }: { onSolved?: () => void }) {
   const [capacity, setCapacity] = useState(16);
   const [rtts, setRtts] = useState(20);
   const [noDecreaseBug, setNoDecreaseBug] = useState(false);
+  const [customBackoffExpr, setCustomBackoffExpr] = useState<string | null>(null);
   const [phase, setPhase] = useState<TcpPhase>("avoidance");
   const [storyStep, setStoryStep] = useState(0);
 
-  const sim = useMemo(
-    () => simulateTcpAimd(capacity, rtts, noDecreaseBug),
-    [capacity, rtts, noDecreaseBug],
-  );
+  const sim = useMemo(() => {
+    const fn = customBackoffExpr
+      ? (cwnd: number, ssthresh: number) =>
+          Number(evalSafeExpr(customBackoffExpr, { state: { cwnd, ssthresh } }))
+      : undefined;
+    return simulateTcpAimd(capacity, rtts, noDecreaseBug, fn);
+  }, [capacity, rtts, noDecreaseBug, customBackoffExpr]);
 
   const runStoryStep = (idx: number) => {
     setStoryStep(idx);
+    setCustomBackoffExpr(null);
     if (idx === 0) {
       setNoDecreaseBug(false);
       setPhase("handshake");
@@ -64,9 +70,26 @@ export function TcpLab({ onSolved }: { onSolved?: () => void }) {
     }
   };
 
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    try {
+      const clean = editedLine.replace(/^\s*state\.cwnd\s*=\s*/, "");
+      const testCwnd = Number(evalSafeExpr(clean, { state: { cwnd: 20, ssthresh: 10 } }));
+      if (!Number.isFinite(testCwnd) || testCwnd < 1) {
+        return "Expression must compute a valid positive cwnd (e.g. `state.ssthresh` or `Math.floor(state.cwnd / 2)`).";
+      }
+      setCustomBackoffExpr(clean);
+      const stillBroken = testCwnd >= 18;
+      setNoDecreaseBug(stillBroken);
+      if (!stillBroken) onSolved?.();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Invalid expression";
+    }
+  };
+
   const phaseMeta = TCP_PHASE_LINES[phase];
   const maxY = Math.max(capacity + 6, sim.maxCwnd + 2);
-  const passed = !noDecreaseBug && sim.totalDropped <= 15;
+  const passed = sim.totalDropped <= 15;
 
   const breakFix = {
     broken: noDecreaseBug,
@@ -186,7 +209,11 @@ export function TcpLab({ onSolved }: { onSolved?: () => void }) {
           activeLines={phaseMeta.lines}
           stepLabel={phaseMeta.label}
           breakFix={breakFix}
-          onToggleBreakFix={() => setNoDecreaseBug((b) => !b)}
+          onToggleBreakFix={() => {
+            setCustomBackoffExpr(null);
+            setNoDecreaseBug((b) => !b);
+          }}
+          onApplyUserLine={handleApplyUserLine}
           onChallengeSolved={onSolved}
         />
       </div>

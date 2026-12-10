@@ -1018,3 +1018,98 @@ button {
   color: #ff938b;
   background: rgba(248, 81, 73, 0.14);
 }
+
+.matrix-cell.is-focus-cell {
+  outline: 2px solid var(--cyan);
+  outline-offset: -1px;
+}
+
+.formula-strip {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.formula-label {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.live-edit-hint {
+  margin-bottom: 7px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.live-edit-hint kbd {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.7rem;
+  color: var(--fg);
+}
+
+.parse-err {
+  margin-bottom: 8px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(248, 81, 73, 0.14);
+  border: 1px solid rgba(248, 81, 73, 0.45);
+  color: #ff938b;
+  font-size: 0.75rem;
+}
+
+.code-line-editable {
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.inline-code-input {
+  flex: 1 1 auto;
+  min-width: 140px;
+  background: #080c14;
+  border: 1px solid var(--cyan);
+  border-radius: 5px;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 4px 8px;
+}
+
+.btn-run-line,
+.btn-reset-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--cyan);
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.btn-reset-line {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  padding: 4px 6px;
+}
+
+.git-dag-svg,
+.vdom-svg {
+  width: 100%;
+  display: block;
+}

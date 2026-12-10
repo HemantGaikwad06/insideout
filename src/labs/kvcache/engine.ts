@@ -66,6 +66,7 @@ export function simulateKvDecode(
   promptLen: number,
   generatedCount: number,
   dropPosOffsetBug: boolean,
+  posExpr?: (cacheLen: number) => number,
 ): KvStepMetric[] {
   const sampleOut = ["async", "fn", "undo", "(", "id", ")", "{", "ok", "}", ";", "!", "."];
   const steps: KvStepMetric[] = [];
@@ -81,7 +82,7 @@ export function simulateKvDecode(
     const totalLen = promptLen + g;
     naiveTotal += totalLen * totalLen;
     cachedTotal += totalLen; // only 1 new query attends to `totalLen` cached K/V slots
-    const pos = dropPosOffsetBug ? 0 : slots.length;
+    const pos = posExpr ? posExpr(slots.length) : dropPosOffsetBug ? 0 : slots.length;
     const tok = sampleOut[(g - 1) % sampleOut.length];
     slots.push({ pos, token: tok });
 

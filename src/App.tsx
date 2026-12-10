@@ -149,6 +149,19 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const num = Number(e.key);
+      if (num >= 1 && num <= EPISODES.length) {
+        setActiveId(EPISODES[num - 1].id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const markSolved = (id: EpisodeId) => {
     setSolved((prev) => {
       if (prev.has(id)) return prev;

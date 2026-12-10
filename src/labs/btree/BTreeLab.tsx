@@ -73,6 +73,22 @@ export function BTreeLab({ onSolved }: { onSolved?: () => void }) {
     setTrace(res);
   };
 
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    const trimmed = editedLine.trim();
+    if (trimmed.startsWith("//") || trimmed.length === 0) {
+      setTrace(null);
+      setDropMedianBug(true);
+      return null;
+    }
+    if (/parent\.keys\.splice\s*\(\s*idx\s*,\s*0\s*,\s*median\s*\)/.test(trimmed)) {
+      setTrace(null);
+      setDropMedianBug(false);
+      onSolved?.();
+      return null;
+    }
+    return "Expected `parent.keys.splice(idx, 0, median);` to promote the median separator key.";
+  };
+
   const breakFix = {
     broken: dropMedianBug,
     title: "Dropped Median Promotion on Page Split",
@@ -303,6 +319,7 @@ export function BTreeLab({ onSolved }: { onSolved?: () => void }) {
           setTrace(null);
           setDropMedianBug((b) => !b);
         }}
+        onApplyUserLine={handleApplyUserLine}
         onChallengeSolved={onSolved}
       />
       </div>

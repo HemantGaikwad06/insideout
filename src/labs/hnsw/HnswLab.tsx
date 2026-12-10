@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
 import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import { evalSafeExpr } from "../codePatch";
 import type { GuidedStep } from "../types";
 import { getLayerEdges, HNSW_POINTS, searchHnsw, type HnswPhase } from "./engine";
 import { HNSW_PHASE_LINES, HNSW_REFERENCE_SOURCE } from "./reference";
@@ -74,6 +75,21 @@ export function HnswLab({ onSolved }: { onSolved?: () => void }) {
   };
 
   const phaseMeta = HNSW_PHASE_LINES[phase];
+
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    try {
+      const val = Math.round(Number(evalSafeExpr(editedLine, { efSearch })));
+      if (!Number.isFinite(val) || val < 1 || val > 16) {
+        return "Beam width must be an integer between 1 and 16 (e.g. `Math.max(1, efSearch)`).";
+      }
+      setEfSearch(val);
+      setGreedyBug(val <= 1);
+      if (val >= 4) onSolved?.();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Invalid expression";
+    }
+  };
 
   const breakFix = {
     broken: greedyBug,
@@ -216,6 +232,7 @@ export function HnswLab({ onSolved }: { onSolved?: () => void }) {
           stepLabel={phaseMeta.label}
           breakFix={breakFix}
           onToggleBreakFix={() => setGreedyBug((b) => !b)}
+          onApplyUserLine={handleApplyUserLine}
           onChallengeSolved={onSolved}
         />
       </div>

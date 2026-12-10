@@ -19,6 +19,7 @@ export function simulateTcpAimd(
   linkCapacity: number,
   numRtts: number,
   noDecreaseBug: boolean,
+  customBackoff?: (cwnd: number, ssthresh: number) => number,
 ): TcpSimulation {
   let cwnd = 1;
   let ssthresh = Math.max(4, Math.floor(linkCapacity * 0.75));
@@ -35,7 +36,10 @@ export function simulateTcpAimd(
     if (dropped > 0) {
       rounds.push({ rtt, cwnd, ssthresh, dropped, mode: "Loss Backoff" });
       lastPhase = "loss";
-      if (noDecreaseBug) {
+      if (customBackoff) {
+        ssthresh = Math.max(2, Math.floor(cwnd / 2));
+        cwnd = Math.max(1, Math.floor(customBackoff(cwnd, ssthresh)));
+      } else if (noDecreaseBug) {
         // BUG: ignores packet loss and keeps growing cwnd!
         cwnd += 1;
       } else {

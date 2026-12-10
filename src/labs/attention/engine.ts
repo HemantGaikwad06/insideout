@@ -6,6 +6,7 @@ export interface AttentionConfig {
   temperature: number;
   causalMask: boolean;
   dropScaleBug: boolean;
+  scaleOverride?: number;
 }
 
 export interface AttentionResult {
@@ -78,7 +79,12 @@ export function runSelfAttention(config: AttentionConfig): AttentionResult {
   const tokens = config.tokens.slice(0, 8);
   const dk = Math.max(2, Math.min(128, config.dk));
   const temp = Math.max(0.1, config.temperature);
-  const scaleFactor = config.dropScaleBug ? 1 : 1 / Math.sqrt(dk);
+  const scaleFactor =
+    typeof config.scaleOverride === "number" && Number.isFinite(config.scaleOverride)
+      ? config.scaleOverride
+      : config.dropScaleBug
+        ? 1
+        : 1 / Math.sqrt(dk);
 
   const queries = tokens.map((t, i) => embedToken(t, i, dk, 11));
   const keys = tokens.map((t, i) => embedToken(t, i, dk, 17));

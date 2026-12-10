@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
 import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import { evalSafeExpr } from "../codePatch";
 import type { GuidedStep } from "../types";
 import {
   ATTENTION_PRESETS,
@@ -42,12 +43,15 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
   const [temperature, setTemperature] = useState(1.0);
   const [causalMask, setCausalMask] = useState(true);
   const [dropScaleBug, setDropScaleBug] = useState(false);
+  const [scaleOverride, setScaleOverride] = useState<number | undefined>(undefined);
   const [phase, setPhase] = useState<AttentionPhase>("softmax");
   const [selectedQuery, setSelectedQuery] = useState(4);
+  const [hoveredKey, setHoveredKey] = useState<number>(1);
   const [storyStep, setStoryStep] = useState(0);
 
   const runStoryStep = (idx: number) => {
     setStoryStep(idx);
+    setScaleOverride(undefined);
     if (idx === 0) {
       setTokenText(ATTENTION_PRESETS["Pronoun Link"].join(" "));
       setDk(64);
@@ -55,6 +59,7 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
       setCausalMask(true);
       setDropScaleBug(false);
       setSelectedQuery(4);
+      setHoveredKey(1);
       setPhase("softmax");
     } else if (idx === 1) {
       setTemperature(0.35);
@@ -84,6 +89,7 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
   }, [tokenText]);
 
   const safeQueryIdx = Math.min(selectedQuery, tokens.length - 1);
+  const safeKeyIdx = Math.min(hoveredKey, tokens.length - 1);
 
   const result = useMemo(
     () =>
@@ -93,13 +99,37 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
         temperature,
         causalMask,
         dropScaleBug,
+        scaleOverride,
       }),
-    [tokens, dk, temperature, causalMask, dropScaleBug],
+    [tokens, dk, temperature, causalMask, dropScaleBug, scaleOverride],
   );
 
   const phaseMeta = ATTENTION_PHASE_LINES[phase];
   const entropyThreshold = 0.45;
-  const passed = !dropScaleBug && result.meanEntropy >= entropyThreshold;
+  const passed = result.meanEntropy >= entropyThreshold;
+
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    try {
+      const val = Number(evalSafeExpr(editedLine, { dk }));
+      if (!Number.isFinite(val) || val <= 0) {
+        return "Scale must evaluate to a positive finite number (e.g. `1 / Math.sqrt(dk)`).";
+      }
+      setScaleOverride(val);
+      const isStillBuggy = val > 0.5 && dk >= 16;
+      setDropScaleBug(isStillBuggy);
+      if (!isStillBuggy) {
+        onSolved?.();
+      }
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Invalid expression";
+    }
+  };
+
+  const rawDot = result.rawScores[safeQueryIdx]?.[safeKeyIdx] ?? 0;
+  const scaledLogit = result.scaledScores[safeQueryIdx]?.[safeKeyIdx] ?? 0;
+  const weightVal = result.weights[safeQueryIdx]?.[safeKeyIdx] ?? 0;
+  const cellMasked = causalMask && safeKeyIdx > safeQueryIdx;
 
   const breakFix = {
     broken: dropScaleBug,
@@ -251,14 +281,21 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
                         <div
                           key={`cell-${i}-${j}`}
                           className={`matrix-cell ${safeQueryIdx === i ? "is-focus-row" : ""} ${
-                            masked ? "is-masked" : ""
-                          }`}
+                            safeQueryIdx === i && safeKeyIdx === j ? "is-focus-cell" : ""
+                          } ${masked ? "is-masked" : ""}`}
+                          onMouseEnter={() => {
+                            setSelectedQuery(i);
+                            setHoveredKey(j);
+                          }}
+                          onClick={() => {
+                            setSelectedQuery(i);
+                            setHoveredKey(j);
+                          }}
                           style={{
                             backgroundColor: masked
                               ? "rgba(255,255,255,0.03)"
                               : `rgba(56, 189, 248, ${alpha.toFixed(3)})`,
                           }}
-                          title={`Q[${qTok}] -> K[${result.tokens[j]}]: raw=${result.rawScores[i][j].toFixed(2)}, scaled=${logit.toFixed(2)}, weight=${(weight * 100).toFixed(1)}%`}
                         >
                           {displayVal}
                         </div>
@@ -267,6 +304,18 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="formula-strip">
+              <span className="formula-label">Live Equation:</span>
+              <code>
+                Q["{result.tokens[safeQueryIdx]}"]·K["{result.tokens[safeKeyIdx]}"] ={" "}
+                {rawDot.toFixed(2)} → × {result.scaleFactor.toFixed(3)} ={" "}
+                {scaledLogit.toFixed(2)} →{" "}
+                {cellMasked
+                  ? "masked (-∞) → 0.0%"
+                  : `softmax(/ ${temperature.toFixed(2)}) = ${(weightVal * 100).toFixed(1)}%`}
+              </code>
             </div>
           </div>
 
@@ -332,7 +381,11 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
         activeLines={phaseMeta.lines}
         stepLabel={phaseMeta.label}
         breakFix={breakFix}
-        onToggleBreakFix={() => setDropScaleBug((b) => !b)}
+        onToggleBreakFix={() => {
+          setScaleOverride(undefined);
+          setDropScaleBug((b) => !b);
+        }}
+        onApplyUserLine={handleApplyUserLine}
         onChallengeSolved={onSolved}
       />
       </div>

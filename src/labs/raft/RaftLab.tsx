@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
 import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import { evalSafeExpr } from "../codePatch";
 import type { GuidedStep } from "../types";
 import {
   createRaftCluster,
@@ -79,6 +80,31 @@ export function RaftLab({ onSolved }: { onSolved?: () => void }) {
 
   const activeLeaders = cluster.nodes.filter((n) => n.alive && n.role === "Leader");
   const phaseMeta = RAFT_PHASE_LINES[cluster.lastPhase];
+
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    try {
+      const noGrant = Boolean(
+        evalSafeExpr(editedLine, {
+          node: { term: 2, votedFor: 1 },
+          req: { term: 2, candidateId: 3 },
+        }),
+      );
+      const validGrant = Boolean(
+        evalSafeExpr(editedLine, {
+          node: { term: 2, votedFor: null },
+          req: { term: 2, candidateId: 3 },
+        }),
+      );
+      if (!validGrant) {
+        return "Must grant vote when `node.votedFor === null` (e.g. `(node.votedFor === null || node.votedFor === req.candidateId)`).";
+      }
+      setCluster(createRaftCluster(noGrant));
+      if (!noGrant) onSolved?.();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Invalid boolean expression";
+    }
+  };
 
   const breakFix = {
     broken: cluster.allowDoubleVoteBug,
@@ -297,6 +323,7 @@ export function RaftLab({ onSolved }: { onSolved?: () => void }) {
         onToggleBreakFix={() =>
           setCluster((c) => createRaftCluster(!c.allowDoubleVoteBug))
         }
+        onApplyUserLine={handleApplyUserLine}
         onChallengeSolved={onSolved}
       />
       </div>

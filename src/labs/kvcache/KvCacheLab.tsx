@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
 import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import { evalSafeExpr } from "../codePatch";
 import type { GuidedStep } from "../types";
 import { runBpe, simulateKvDecode, type KvPhase } from "./engine";
 import { KVCACHE_PHASE_LINES, KVCACHE_REFERENCE_SOURCE } from "./reference";
@@ -38,20 +39,24 @@ export function KvCacheLab({ onSolved }: { onSolved?: () => void }) {
   const [promptLen, setPromptLen] = useState(4);
   const [genTokens, setGenTokens] = useState(8);
   const [dropPosBug, setDropPosBug] = useState(false);
+  const [customPosLine, setCustomPosLine] = useState<string | null>(null);
   const [phase, setPhase] = useState<KvPhase>("cache");
   const [storyStep, setStoryStep] = useState(0);
 
   const bpe = useMemo(() => runBpe(text, maxMerges), [text, maxMerges]);
-  const decodeSteps = useMemo(
-    () => simulateKvDecode(promptLen, genTokens, dropPosBug),
-    [promptLen, genTokens, dropPosBug],
-  );
+  const decodeSteps = useMemo(() => {
+    const fn = customPosLine
+      ? (len: number) => Number(evalSafeExpr(customPosLine, { cache: { K: { length: len } } }))
+      : undefined;
+    return simulateKvDecode(promptLen, genTokens, dropPosBug, fn);
+  }, [promptLen, genTokens, dropPosBug, customPosLine]);
   const latest = decodeSteps[decodeSteps.length - 1];
   const speedup = latest ? (latest.naiveOps / Math.max(1, latest.cachedOps)).toFixed(1) : "1.0";
   const collisions = latest?.positionCollisions ?? 0;
 
   const runStoryStep = (idx: number) => {
     setStoryStep(idx);
+    setCustomPosLine(null);
     if (idx === 0) {
       setMaxMerges(4);
       setDropPosBug(false);
@@ -72,10 +77,27 @@ export function KvCacheLab({ onSolved }: { onSolved?: () => void }) {
 
   const phaseMeta = KVCACHE_PHASE_LINES[phase];
 
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    try {
+      const test0 = Number(evalSafeExpr(editedLine, { cache: { K: { length: 4 } } }));
+      const test1 = Number(evalSafeExpr(editedLine, { cache: { K: { length: 5 } } }));
+      if (!Number.isFinite(test0) || !Number.isFinite(test1)) {
+        return "Expression must evaluate to a numeric sequence position (e.g. `cache.K.length`).";
+      }
+      setCustomPosLine(editedLine);
+      const collides = test0 === test1;
+      setDropPosBug(collides);
+      if (!collides) onSolved?.();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Invalid expression";
+    }
+  };
+
   const breakFix = {
-    broken: dropPosBug,
+    broken: dropPosBug || collisions > 0,
     title: "KV-Cache Positional Offset Collision",
-    symptom: `All ${genTokens} generated tokens cached at pos=0 (${collisions} collisions) — attention cannot tell token order apart.`,
+    symptom: `All ${genTokens} generated tokens collided (${collisions} collisions) — attention cannot tell token order apart.`,
     hint: "Using `pos = cache.K.length` assigns every cached K/V entry a unique monotonic sequence index.",
     brokenLine: 19,
     brokenCode: "  const pos = 0; // BUG: overwrites sequence position for every cached token",
@@ -228,7 +250,11 @@ export function KvCacheLab({ onSolved }: { onSolved?: () => void }) {
           activeLines={phaseMeta.lines}
           stepLabel={phaseMeta.label}
           breakFix={breakFix}
-          onToggleBreakFix={() => setDropPosBug((b) => !b)}
+          onToggleBreakFix={() => {
+            setCustomPosLine(null);
+            setDropPosBug((b) => !b);
+          }}
+          onApplyUserLine={handleApplyUserLine}
           onChallengeSolved={onSolved}
         />
       </div>

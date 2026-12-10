@@ -60,6 +60,20 @@ export function GcLab({ onSolved }: { onSolved?: () => void }) {
     }
   };
 
+  const handleApplyUserLine = (editedLine: string): string | null => {
+    const trimmed = editedLine.trim();
+    if (trimmed.startsWith("//") || trimmed.length === 0) {
+      setHeap(runSweepPhase(runMarkPhase(createInitialHeap(true))));
+      return null;
+    }
+    if (/^markFromRoots\s*\(\s*roots\s*\)\s*;?$/.test(trimmed)) {
+      setHeap(runSweepPhase(runMarkPhase(createInitialHeap(false))));
+      onSolved?.();
+      return null;
+    }
+    return "Call `markFromRoots(roots);` before `sweep(heap)` to scan live stack roots.";
+  };
+
   const breakFix = {
     broken: heap.skipMarkBug || heap.liveObjectsCorrupted > 0,
     title: "Premature Sweep (Use-After-Free Corruption)",
@@ -214,6 +228,7 @@ export function GcLab({ onSolved }: { onSolved?: () => void }) {
           stepLabel={phaseMeta.label}
           breakFix={breakFix}
           onToggleBreakFix={() => setHeap((h) => createInitialHeap(!h.skipMarkBug))}
+          onApplyUserLine={handleApplyUserLine}
           onChallengeSolved={onSolved}
         />
       </div>
