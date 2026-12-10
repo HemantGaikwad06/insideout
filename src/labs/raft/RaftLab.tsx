@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
+import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import type { GuidedStep } from "../types";
 import {
   createRaftCluster,
   startElection,
@@ -10,6 +12,33 @@ import {
 } from "./engine";
 import { RAFT_PHASE_LINES, RAFT_REFERENCE_SOURCE } from "./reference";
 
+const RAFT_STORY: GuidedStep[] = [
+  {
+    title: "Elect a Leader via Majority Quorum (3/5)",
+    explanation:
+      "Nodes start as Followers. When a timer expires, a Candidate increments its Term and sends RequestVote RPCs to reach a majority.",
+    actionLabel: "Start Election on N1",
+  },
+  {
+    title: "Replicate & Commit a Client Write",
+    explanation:
+      "Only the Leader accepts writes. It broadcasts AppendEntries heartbeats and advances commitIndex once 3/5 nodes acknowledge.",
+    actionLabel: "Append 'SET x=42'",
+  },
+  {
+    title: "Break It: Trigger Dual-Leader Split-Brain",
+    explanation:
+      "If followers forget to track `votedFor` per term, two concurrent candidates can both win 3+ votes in the same term—corrupting consensus!",
+    actionLabel: "Inject Double-Vote & Split",
+  },
+  {
+    title: "Fix It: Enforce Single-Vote-Per-Term",
+    explanation:
+      "Restoring `(votedFor === null || votedFor === candidateId)` ensures at most one leader can ever win a majority in any term.",
+    actionLabel: "Apply Fix & Reset",
+  },
+];
+
 const NODE_COORDS: Record<number, { x: number; y: number }> = {
   1: { x: 250, y: 58 },
   2: { x: 425, y: 175 },
@@ -18,10 +47,27 @@ const NODE_COORDS: Record<number, { x: number; y: number }> = {
   5: { x: 75, y: 175 },
 };
 
-export function RaftLab() {
+export function RaftLab({ onSolved }: { onSolved?: () => void }) {
   const [cluster, setCluster] = useState(() => createRaftCluster(false));
   const [running, setRunning] = useState(true);
   const [cmdText, setCmdText] = useState("SET x=42");
+  const [storyStep, setStoryStep] = useState(0);
+
+  const runStoryStep = (idx: number) => {
+    setStoryStep(idx);
+    setRunning(true);
+    if (idx === 0) {
+      setCluster(startElection(createRaftCluster(false), 1));
+    } else if (idx === 1) {
+      setCluster((c) => submitClientWrite(c, cmdText || "SET x=42"));
+    } else if (idx === 2) {
+      const broken = createRaftCluster(true);
+      setCluster(triggerConcurrentElection(broken));
+    } else if (idx === 3) {
+      setCluster(startElection(createRaftCluster(false), 1));
+      onSolved?.();
+    }
+  };
 
   useEffect(() => {
     if (!running) return;
@@ -49,7 +95,14 @@ export function RaftLab() {
   };
 
   return (
-    <div className="lab-grid">
+    <div className="lab-stack">
+      <GuidedStoryBar
+        steps={RAFT_STORY}
+        currentIndex={storyStep}
+        onSelectStep={setStoryStep}
+        onRunStepAction={runStoryStep}
+      />
+      <div className="lab-grid">
       <section className="visual-pane">
         <div className="controls-bar">
           <div className="input-row">
@@ -244,7 +297,9 @@ export function RaftLab() {
         onToggleBreakFix={() =>
           setCluster((c) => createRaftCluster(!c.allowDoubleVoteBug))
         }
+        onChallengeSolved={onSolved}
       />
+      </div>
     </div>
   );
 }

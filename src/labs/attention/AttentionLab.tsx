@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
+import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import type { GuidedStep } from "../types";
 import {
   ATTENTION_PRESETS,
   runSelfAttention,
@@ -7,7 +9,34 @@ import {
 } from "./engine";
 import { ATTENTION_PHASE_LINES, ATTENTION_REFERENCE_SOURCE } from "./reference";
 
-export function AttentionLab() {
+const ATTENTION_STORY: GuidedStep[] = [
+  {
+    title: "See how 'it' resolves back to 'cat'",
+    explanation:
+      "Transformers compare every token's Query against earlier Keys. With the Pronoun Link prompt, click 'it' to inspect which earlier word gets the strongest attention weight.",
+    actionLabel: "Focus Token 'it'",
+  },
+  {
+    title: "Lower Temperature to sharpen focus",
+    explanation:
+      "Temperature scales logits before softmax. Dropping temperature from 1.0 to 0.35 concentrates probability onto the strongest match.",
+    actionLabel: "Set Temp = 0.35",
+  },
+  {
+    title: "Break It: Drop 1 / sqrt(d_k) scaling",
+    explanation:
+      "At d_k = 64, unscaled dot products grow huge. Softmax saturates to 100% / 0%, crushing entropy and killing gradients during training.",
+    actionLabel: "Inject Scaling Bug",
+  },
+  {
+    title: "Fix It: Restore 1 / sqrt(d_k) scaling",
+    explanation:
+      "Dividing logits by sqrt(d_k) keeps variance ~1.0 regardless of embedding width, restoring smooth multi-token attention.",
+    actionLabel: "Apply Fix",
+  },
+];
+
+export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
   const [tokenText, setTokenText] = useState(ATTENTION_PRESETS["Pronoun Link"].join(" "));
   const [dk, setDk] = useState(64);
   const [temperature, setTemperature] = useState(1.0);
@@ -15,6 +44,35 @@ export function AttentionLab() {
   const [dropScaleBug, setDropScaleBug] = useState(false);
   const [phase, setPhase] = useState<AttentionPhase>("softmax");
   const [selectedQuery, setSelectedQuery] = useState(4);
+  const [storyStep, setStoryStep] = useState(0);
+
+  const runStoryStep = (idx: number) => {
+    setStoryStep(idx);
+    if (idx === 0) {
+      setTokenText(ATTENTION_PRESETS["Pronoun Link"].join(" "));
+      setDk(64);
+      setTemperature(1.0);
+      setCausalMask(true);
+      setDropScaleBug(false);
+      setSelectedQuery(4);
+      setPhase("softmax");
+    } else if (idx === 1) {
+      setTemperature(0.35);
+      setDropScaleBug(false);
+      setSelectedQuery(4);
+      setPhase("softmax");
+    } else if (idx === 2) {
+      setDk(64);
+      setTemperature(1.0);
+      setDropScaleBug(true);
+      setPhase("scores");
+    } else if (idx === 3) {
+      setDropScaleBug(false);
+      setTemperature(1.0);
+      setPhase("output");
+      onSolved?.();
+    }
+  };
 
   const tokens = useMemo(() => {
     const parsed = tokenText
@@ -57,7 +115,14 @@ export function AttentionLab() {
   };
 
   return (
-    <div className="lab-grid">
+    <div className="lab-stack">
+      <GuidedStoryBar
+        steps={ATTENTION_STORY}
+        currentIndex={storyStep}
+        onSelectStep={setStoryStep}
+        onRunStepAction={runStoryStep}
+      />
+      <div className="lab-grid">
       <section className="visual-pane">
         <div className="controls-bar">
           <div className="preset-row">
@@ -268,7 +333,9 @@ export function AttentionLab() {
         stepLabel={phaseMeta.label}
         breakFix={breakFix}
         onToggleBreakFix={() => setDropScaleBug((b) => !b)}
+        onChallengeSolved={onSolved}
       />
+      </div>
     </div>
   );
 }

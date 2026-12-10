@@ -1,11 +1,40 @@
 import { useMemo, useState } from "react";
 import { CodeSyncPane } from "../../components/CodeSyncPane";
+import { GuidedStoryBar } from "../../components/GuidedStoryBar";
+import type { GuidedStep } from "../types";
 import { buildSeededBTree, type BTreeNode, type SearchTrace } from "./engine";
 import { BTREE_PHASE_LINES, BTREE_REFERENCE_SOURCE } from "./reference";
 
 const DEFAULT_KEYS = [10, 20, 5, 6, 12, 30, 7, 17];
 
-export function BTreeLab() {
+const BTREE_STORY: GuidedStep[] = [
+  {
+    title: "Watch a balanced 2-level index",
+    explanation:
+      "Every B-Tree node maps directly to a fixed-size disk page (just like SQLite). Click any key to trace the exact page path from root to leaf.",
+    actionLabel: "Trace Key 12",
+  },
+  {
+    title: "Switch to SQLite Slotted Page view",
+    explanation:
+      "On disk there are no tree lines—only flat 4KB pages (0x05 interior, 0x0D leaf) referencing each other by Page ID.",
+    actionLabel: "Inspect Disk Pages",
+  },
+  {
+    title: "Break It: Drop Median Promotion",
+    explanation:
+      "When a page fills up and splits, forgetting to promote the median key breaks child pointer invariants and loses keys from search.",
+    actionLabel: "Inject Split Bug",
+  },
+  {
+    title: "Fix It: Promote Median Key",
+    explanation:
+      "Promoting `median` into the parent keeps child pointers aligned (children = keys + 1) and guarantees O(log N) lookup.",
+    actionLabel: "Apply Fix",
+  },
+];
+
+export function BTreeLab({ onSolved }: { onSolved?: () => void }) {
   const [maxKeys, setMaxKeys] = useState(3);
   const [keys, setKeys] = useState<number[]>(DEFAULT_KEYS);
   const [inputKey, setInputKey] = useState("25");
@@ -13,6 +42,7 @@ export function BTreeLab() {
   const [dropMedianBug, setDropMedianBug] = useState(false);
   const [trace, setTrace] = useState<SearchTrace | null>(null);
   const [viewMode, setViewMode] = useState<"tree" | "pages">("tree");
+  const [storyStep, setStoryStep] = useState(0);
 
   const tree = useMemo(
     () => buildSeededBTree(maxKeys, dropMedianBug, keys),
@@ -59,8 +89,38 @@ export function BTreeLab() {
       : `${validation.issues.length} invariant failure(s): ${validation.issues[0]}`,
   };
 
+  const runStoryStep = (idx: number) => {
+    setStoryStep(idx);
+    if (idx === 0) {
+      setDropMedianBug(false);
+      setKeys(DEFAULT_KEYS);
+      setViewMode("tree");
+      const seeded = buildSeededBTree(maxKeys, false, DEFAULT_KEYS);
+      setSearchKey("12");
+      setTrace(seeded.search(12));
+    } else if (idx === 1) {
+      setDropMedianBug(false);
+      setViewMode("pages");
+    } else if (idx === 2) {
+      setTrace(null);
+      setViewMode("tree");
+      setDropMedianBug(true);
+    } else if (idx === 3) {
+      setDropMedianBug(false);
+      setTrace(null);
+      onSolved?.();
+    }
+  };
+
   return (
-    <div className="lab-grid">
+    <div className="lab-stack">
+      <GuidedStoryBar
+        steps={BTREE_STORY}
+        currentIndex={storyStep}
+        onSelectStep={setStoryStep}
+        onRunStepAction={runStoryStep}
+      />
+      <div className="lab-grid">
       <section className="visual-pane">
         <div className="controls-bar">
           <div className="input-row">
@@ -243,7 +303,9 @@ export function BTreeLab() {
           setTrace(null);
           setDropMedianBug((b) => !b);
         }}
+        onChallengeSolved={onSolved}
       />
+      </div>
     </div>
   );
 }

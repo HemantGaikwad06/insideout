@@ -8,6 +8,7 @@ interface CodeSyncPaneProps {
   stepLabel: string;
   breakFix: BreakFixState;
   onToggleBreakFix: () => void;
+  onChallengeSolved?: () => void;
 }
 
 export function CodeSyncPane({
@@ -17,6 +18,7 @@ export function CodeSyncPane({
   stepLabel,
   breakFix,
   onToggleBreakFix,
+  onChallengeSolved,
 }: CodeSyncPaneProps) {
   const lines = source.split("\n");
   const activeSet = new Set(activeLines);
@@ -45,7 +47,12 @@ export function CodeSyncPane({
           <button
             type="button"
             className={`btn-sm ${breakFix.broken ? "btn-fix" : "btn-break"}`}
-            onClick={onToggleBreakFix}
+            onClick={() => {
+              if (breakFix.broken) {
+                onChallengeSolved?.();
+              }
+              onToggleBreakFix();
+            }}
           >
             <Wrench size={13} />
             {breakFix.broken ? "Apply Fix" : "Inject Bug"}
