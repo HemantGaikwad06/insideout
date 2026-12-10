@@ -3,7 +3,7 @@ import { CodeSyncPane } from "../../components/CodeSyncPane";
 import { GuidedStoryBar } from "../../components/GuidedStoryBar";
 import { evalSafeExpr } from "../codePatch";
 import type { GuidedStep } from "../types";
-import { getLayerEdges, HNSW_POINTS, searchHnsw, type HnswPhase } from "./engine";
+import { benchmarkHnsw, getLayerEdges, HNSW_POINTS, searchHnsw, type HnswPhase } from "./engine";
 import { HNSW_PHASE_LINES, HNSW_REFERENCE_SOURCE } from "./reference";
 
 const HNSW_STORY: GuidedStep[] = [
@@ -44,6 +44,10 @@ export function HnswLab({ onSolved }: { onSolved?: () => void }) {
   const res = useMemo(
     () => searchHnsw(query.x, query.y, efSearch, greedyBug),
     [query, efSearch, greedyBug],
+  );
+  const bench = useMemo(
+    () => benchmarkHnsw(efSearch, greedyBug),
+    [efSearch, greedyBug],
   );
 
   const edges = useMemo(() => getLayerEdges(activeLayer), [activeLayer]);
@@ -102,7 +106,7 @@ export function HnswLab({ onSolved }: { onSolved?: () => void }) {
     brokenCode: "  const beam = 1; // BUG: single-beam greedy walk traps in local minima",
     fixedCode: "  const beam = Math.max(1, efSearch);",
     passed: !greedyBug && res.exactMatch,
-    metricLabel: `evals=${res.distanceEvals}/${HNSW_POINTS.length} · best=${HNSW_POINTS[res.bestId].label} (true=${HNSW_POINTS[res.exactBestId].label}) · ef=${res.efUsed}`,
+    metricLabel: `25-query Recall@1=${bench.recallAt1Pct}% · avg_evals=${bench.avgEvals}/${HNSW_POINTS.length} (${bench.speedup}x) · ef=${res.efUsed}`,
   };
 
   return (

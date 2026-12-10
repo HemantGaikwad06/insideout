@@ -13,7 +13,7 @@ import {
   detachHead,
   findDanglingCommits,
 } from "./git/engine";
-import { searchHnsw } from "./hnsw/engine";
+import { benchmarkHnsw, searchHnsw } from "./hnsw/engine";
 import { runBpe, simulateKvDecode } from "./kvcache/engine";
 import {
   createRaftCluster,
@@ -46,6 +46,7 @@ describe("01 Self-Attention Engine", () => {
       expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1.0, 5);
     }
     expect(healthy.meanEntropy).toBeGreaterThan(broken.meanEntropy);
+    expect(healthy.maxJacobian).toBeGreaterThan(broken.maxJacobian);
   });
 });
 
@@ -70,6 +71,9 @@ describe("03 Vector HNSW Engine", () => {
     const trapped = searchHnsw(52, 62, 5, true);
     expect(healthy.exactMatch).toBe(true);
     expect(trapped.exactMatch).toBe(false);
+    const benchHealthy = benchmarkHnsw(5, false);
+    const benchTrapped = benchmarkHnsw(5, true);
+    expect(benchHealthy.recallAt1Pct).toBeGreaterThan(benchTrapped.recallAt1Pct);
   });
 });
 

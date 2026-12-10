@@ -153,3 +153,31 @@ export function searchHnsw(
     efUsed: ef,
   };
 }
+
+export interface HnswBenchmark {
+  queries: number;
+  recallAt1Pct: number;
+  avgEvals: number;
+  speedup: number;
+}
+
+export function benchmarkHnsw(efSearch: number, greedyOnlyBug: boolean): HnswBenchmark {
+  let hits = 0;
+  let totalEvals = 0;
+  let count = 0;
+  for (let x = 15; x <= 85; x += 17) {
+    for (let y = 15; y <= 85; y += 17) {
+      const r = searchHnsw(x, y, efSearch, greedyOnlyBug);
+      if (r.exactMatch) hits++;
+      totalEvals += r.distanceEvals;
+      count++;
+    }
+  }
+  const avgEvals = totalEvals / Math.max(1, count);
+  return {
+    queries: count,
+    recallAt1Pct: Math.round((hits / Math.max(1, count)) * 100),
+    avgEvals: Number(avgEvals.toFixed(1)),
+    speedup: Number((HNSW_POINTS.length / Math.max(1, avgEvals)).toFixed(2)),
+  };
+}

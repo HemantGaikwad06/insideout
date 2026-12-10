@@ -141,7 +141,7 @@ export function AttentionLab({ onSolved }: { onSolved?: () => void }) {
     brokenCode: "  const scale = 1; // BUG: logits explode as d_k grows",
     fixedCode: "  const scale = 1 / Math.sqrt(dk);",
     passed,
-    metricLabel: `mean_entropy=${result.meanEntropy.toFixed(2)} bits (target >= ${entropyThreshold.toFixed(2)}) · scale=${result.scaleFactor.toFixed(3)}`,
+    metricLabel: `entropy=${result.meanEntropy.toFixed(2)} bits · max_∂p/∂z=${result.maxJacobian.toFixed(3)} · scale=${result.scaleFactor.toFixed(3)}`,
   };
 
   return (

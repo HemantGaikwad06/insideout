@@ -20,6 +20,7 @@ export interface AttentionResult {
   outputs: number[][];
   rowEntropies: number[];
   meanEntropy: number;
+  maxJacobian: number;
   scaleFactor: number;
 }
 
@@ -123,6 +124,15 @@ export function runSelfAttention(config: AttentionConfig): AttentionResult {
   const meanEntropy =
     sampleEntropies.reduce((a, b) => a + b, 0) / Math.max(1, sampleEntropies.length);
 
+  // Softmax Jacobian sensitivity: d(p_i)/d(z_i) = p_i * (1 - p_i). Peaks at 0.25, vanishes near 0 when saturated.
+  const sampleRows = config.causalMask && weights.length > 1 ? weights.slice(1) : weights;
+  let maxJacobian = 0;
+  for (const row of sampleRows) {
+    for (const p of row) {
+      maxJacobian = Math.max(maxJacobian, p * (1 - p));
+    }
+  }
+
   return {
     tokens,
     queries,
@@ -134,6 +144,7 @@ export function runSelfAttention(config: AttentionConfig): AttentionResult {
     outputs,
     rowEntropies,
     meanEntropy,
+    maxJacobian,
     scaleFactor,
   };
 }
